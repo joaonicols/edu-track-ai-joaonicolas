@@ -1,0 +1,130 @@
+{
+  "user": {
+    "id": "usr-demo-01",
+    "name": "Lucas Silva (Estudante)",
+    "email": "estudante@edutrack.ai"
+  },
+  "subjects": [
+    {
+      "id": "sub-01",
+      "name": "Banco de Dados",
+      "professor": "Prof. Carlos Alberto",
+      "workload": 60,
+      "description": "Modelagem relacional e SQL Server"
+    },
+    {
+      "id": "sub-02",
+      "name": "Programação Web",
+      "professor": "Profa. Mariana Costa",
+      "workload": 80,
+      "description": "Desenvolvimento Frontend com React e CSS"
+    },
+    {
+      "id": "sub-03",
+      "name": "Inteligência Artificial",
+      "professor": "Prof. Roberto Mendes",
+      "workload": 60,
+      "description": "Algoritmos e aprendizado em Python"
+    },
+    {
+      "id": "sub-04",
+      "name": "Matemática Discreta",
+      "professor": "Profa. Fernanda Lima",
+      "workload": 40,
+      "description": "Lógica proposicional e teoria dos grafos"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "tsk-01",
+      "subject_id": "sub-01",
+      "title": "Modelagem Conceitual (Diagrama ER)",
+      "due_date": "2026-08-20",
+      "status": "completed"
+    },
+    {
+      "id": "tsk-02",
+      "subject_id": "sub-01",
+      "title": "Normalização até 3FN",
+      "due_date": "2026-08-25",
+      "status": "completed"
+    },
+    {
+      "id": "tsk-03",
+      "subject_id": "sub-01",
+      "title": "Criação de Scripts DDL no SQL Server",
+      "due_date": "2026-08-30",
+      "status": "completed"
+    },
+    {
+      "id": "tsk-04",
+      "subject_id": "sub-01",
+      "title": "Consultas Avançadas com JOINs e GROUP BY",
+      "due_date": "2026-09-03",
+      "status": "completed"
+    },
+    {
+      "id": "tsk-05",
+      "subject_id": "sub-01",
+      "title": "Otimização de Índices e Stored Procedures",
+      "due_date": "2026-09-10",
+      "status": "in_progress"
+    },
+    {
+      "id": "tsk-06",
+      "subject_id": "sub-02",
+      "title": "Protótipo de Telas e Wireframe",
+      "due_date": "2026-08-24",
+      "status": "completed"
+    },
+    {
+      "id": "tsk-07",
+      "subject_id": "sub-02",
+      "title": "Componentes Básicos em React",
+      "due_date": "2026-08-29",
+      "status": "completed"
+    },
+    {
+      "id": "tsk-08",
+      "subject_id": "sub-02",
+      "title": "Roteamento e Proteção de Páginas",
+      "due_date": "2026-09-04",
+      "status": "completed"
+    },
+    {
+      "id": "tsk-09",
+      "subject_id": "sub-02",
+      "title": "Integração com API REST do SQL Server",
+      "due_date": "2026-09-08",
+      "status": "in_progress"
+    },
+    {
+      "id": "tsk-10",
+      "subject_id": "sub-02",
+      "title": "Validação de Formulários e Tratamento de Erros",
+      "due_date": "2026-09-12",
+      "status": "pending"
+    },
+    {
+      "id": "tsk-11",
+      "subject_id": "sub-03",
+      "title": "Implementação do Algoritmo A*",
+      "due_date": "2026-09-01",
+      "status": "completed"
+    },
+    {
+      "id": "tsk-12",
+      "subject_id": "sub-03",
+      "title": "Classificador com Árvores de Decisão",
+      "due_date": "2026-09-09",
+      "status": "in_progress"
+    },
+    {
+      "id": "tsk-13",
+      "subject_id": "sub-03",
+      "title": "Relatório Técnico de Redes Neurais",
+      "due_date": "2026-09-14",
+      "status": "pending"
+    }
+  ]
+}

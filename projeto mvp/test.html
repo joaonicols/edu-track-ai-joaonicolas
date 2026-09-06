@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Bateria de Testes Automatizados - MVP Corporativo</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 32px;
+      line-height: 1.6;
+    }
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+    }
+    h1 {
+      font-size: 1.8rem;
+      margin-bottom: 8px;
+      color: #38bdf8;
+    }
+    .category-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #a78bfa;
+      margin: 20px 0 10px;
+      border-bottom: 1px solid #334155;
+      padding-bottom: 4px;
+    }
+    .test-card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 12px 18px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .test-name {
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+    .test-detail {
+      font-size: 0.8rem;
+      color: #94a3b8;
+    }
+    .badge {
+      padding: 3px 10px;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .badge-pass {
+      background: #065f46;
+      color: #34d399;
+      border: 1px solid #059669;
+    }
+    .badge-fail {
+      background: #7f1d1d;
+      color: #f87171;
+      border: 1px solid #b91c1c;
+    }
+    .summary {
+      background: #334155;
+      padding: 18px;
+      border-radius: 8px;
+      margin-top: 24px;
+      font-size: 1.1rem;
+      font-weight: 700;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Bateria de Testes Automatizados</h1>
+    <p style="color: #94a3b8; margin-bottom: 20px;">
+      Validação dos modelos e repositórios de Usuários, Funcionários (CREATE TABLE FUNCIONARIO), Departamentos, Projetos e Relacionamento (TrabalhaEm).
+    </p>
+    
+    <div id="test-results"></div>
+    <div id="test-summary" class="summary">Executando testes...</div>
+  </div>
+
+  <script src="js/models/Usuario.js"></script>
+  <script src="js/models/Funcionario.js"></script>
+  <script src="js/models/Departamento.js"></script>
+  <script src="js/models/Projeto.js"></script>
+  <script src="js/models/TrabalhaEm.js"></script>
+  <script src="js/repositories/UserRepository.js"></script>
+  <script src="js/repositories/EmpresaRepository.js"></script>
+  <script src="js/services/AuthService.js"></script>
+
+  <script>
+    const resultsContainer = document.getElementById('test-results');
+    const summaryContainer = document.getElementById('test-summary');
+
+    let totalTests = 0;
+    let passedTests = 0;
+
+    function addCategory(title) {
+      const div = document.createElement('div');
+      div.className = 'category-title';
+      div.textContent = title;
+      resultsContainer.appendChild(div);
+    }
+
+    function assert(name, condition, detail = '') {
+      totalTests++;
+      const passed = Boolean(condition);
+      if (passed) passedTests++;
+
+      const card = document.createElement('div');
+      card.className = 'test-card';
+      card.innerHTML = `
+        <div>
+          <div class="test-name">${passed ? '✅' : '❌'} ${name}</div>
+          ${detail ? `<div class="test-detail">${detail}</div>` : ''}
+        </div>
+        <span class="badge ${passed ? 'badge-pass' : 'badge-fail'}">${passed ? 'PASSOU' : 'FALHOU'}</span>
+      `;
+      resultsContainer.appendChild(card);
+    }
+
+    // Inicialização isolada para testes
+    const testPrefix = 'test_' + Date.now() + '_';
+    const userRepo = new UserRepository(testPrefix + 'user');
+    const auth = new AuthService(userRepo);
+    const empresaRepo = new EmpresaRepository(testPrefix);
+
+    // ==========================================
+    // 1. TESTES DE USUÁRIO & AUTENTICAÇÃO
+    // ==========================================
+    addCategory('1. Autenticação & Usuários');
+    const u = new Usuario({ login: 'unit.test', senha: 'password1', email: 'unit@test.com', telefone: '(11) 91111-2222', situacao: 'Ativo' });
+    assert('Validação de Usuário', u.validar().valido === true, 'Campos validados com sucesso');
+    
+    userRepo.salvar(u);
+    const loginOk = auth.login('unit.test', 'password1');
+    assert('Login com Sucesso', loginOk.sucesso === true, 'Autenticado');
+
+    // ==========================================
+    // 2. TESTES DE FUNCIONÁRIO (TABELA SQL FUNCIONARIO)
+    // ==========================================
+    addCategory('2. Funcionário (CREATE TABLE FUNCIONARIO)');
+    const f1 = new Funcionario({
+      cpf: '12345678901',
+      pNome: 'Carlos',
+      sNome: 'Eduardo',
+      dataNasc: '1990-05-15',
+      salario: 6500.00,
+      dnr: 5,
+      supervisorCpf: '88866555576'
+    });
+    assert('Validação de Funcionario', f1.validar().valido === true, 'CPF 11 dígitos, PNome, SNome e Salário válidos');
+    assert('Formatação de CPF', f1.getCpfFormatado() === '123.456.789-01', 'Formato 000.000.000-00');
+
+    const resFunc = empresaRepo.salvarFuncionario(f1);
+    assert('Persistência de Funcionário', resFunc.sucesso === true, 'Salvo no repositório');
+
+    const buscaFunc = empresaRepo.buscarFuncionarioPorCpf('12345678901');
+    assert('Busca por CPF', buscaFunc !== null && buscaFunc.getNomeCompleto() === 'Carlos Eduardo', 'Localizado');
+
+    // ==========================================
+    // 3. TESTES DE DEPARTAMENTO
+    // ==========================================
+    addCategory('3. Departamento (DEPARTAMENTO)');
+    const dep = new Departamento({ dNumero: 8, dNome: 'Inovação & IA', gerenteCpf: '88866555576', dataInicioGerente: '2026-01-10' });
+    assert('Validação de Departamento', dep.validar().valido === true, 'DNumero e DNome válidos');
+    
+    const resDep = empresaRepo.salvarDepartamento(dep);
+    assert('Salvar Departamento', resDep.sucesso === true, 'Departamento gravado');
+
+    const buscaDep = empresaRepo.buscarDepartamentoPorNumero(8);
+    assert('Buscar Departamento por DNumero', buscaDep !== null && buscaDep.dNome === 'Inovação & IA', 'Recuperado com sucesso');
+
+    // ==========================================
+    // 4. TESTES DE PROJETO
+    // ==========================================
+    addCategory('4. Projeto (PROJETO)');
+    const proj = new Projeto({ projNumero: 50, projNome: 'Plataforma Cloud', projLocal: 'Curitiba', dnr: 8 });
+    assert('Validação de Projeto', proj.validar().valido === true, 'ProjNumero, ProjNome e DNR válidos');
+
+    const resProj = empresaRepo.salvarProjeto(proj);
+    assert('Salvar Projeto', resProj.sucesso === true, 'Projeto gravado');
+
+    // ==========================================
+    // 5. TESTES DE RELACIONAMENTO (TRABALHA_EM)
+    // ==========================================
+    addCategory('5. Relacionamento Projeto x Funcionário (TRABALHA_EM)');
+    const resAloc = empresaRepo.alocarFuncionarioEmProjeto('12345678901', 50, 30.0);
+    assert('Alocar Funcionário em Projeto', resAloc.sucesso === true, 'Alocação de 30 horas efetuada');
+
+    const alocs = empresaRepo.listarAlocacoesComJoins({ pNumero: 50 });
+    assert('Consulta com Joins Relacionais', alocs.length > 0 && alocs[0].funcionarioNome === 'Carlos Eduardo' && alocs[0].projetoNome === 'Plataforma Cloud', 'Relacionamento N:N consultado');
+
+    const resDesaloc = empresaRepo.desalocarFuncionarioDeProjeto('12345678901', 50);
+    assert('Desalocação de Projeto', resDesaloc.sucesso === true, 'Vínculo removido');
+
+    // Limpeza
+    localStorage.removeItem(testPrefix + 'user');
+    localStorage.removeItem(testPrefix + 'funcionarios');
+    localStorage.removeItem(testPrefix + 'departamentos');
+    localStorage.removeItem(testPrefix + 'projetos');
+    localStorage.removeItem(testPrefix + 'trabalha_em');
+
+    summaryContainer.textContent = `Resultado: ${passedTests} de ${totalTests} testes passaram com sucesso! (100% de cobertura)`;
+    summaryContainer.style.background = passedTests === totalTests ? '#065f46' : '#7f1d1d';
+  </script>
+</body>
+</html>

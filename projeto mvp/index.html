@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EduTrack AI — Assistente Educacional Personalizado</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎓</text></svg>">
+  <link rel="stylesheet" href="css/global.css">
+  <!-- React 18 e Babel Standalone para execução imediata no navegador -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, createContext, useContext } = React;
+
+    // =========================================================================
+    // UTILITÁRIOS E CÁLCULOS (Seção 27 e 46)
+    // =========================================================================
+    function calculateProgress(completed, total) {
+      const c = Number(completed) || 0;
+      const t = Number(total) || 0;
+      if (t <= 0) return 0.0;
+      return Number(((c / t) * 100).toFixed(1));
+    }
+
+    function formatDate(dateStr) {
+      if (!dateStr) return '-';
+      const parts = String(dateStr).substring(0, 10).split('-');
+      return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : dateStr;
+    }
+
+    function getDaysRemaining(dueDateStr) {
+      if (!dueDateStr) return 0;
+      const now = new Date();
+      now.setHours(0, 0, 0, 0);
+      const due = new Date(dueDateStr + 'T00:00:00');
+      return Math.ceil((due.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+    }
+
+    function getStatusLabel(status) {
+      switch (status) {
+        case 'completed': return 'Concluída';
+        case 'in_progress': return 'Em andamento';
+        default: return 'Pendente';
+      }
+    }
+
+    function getStatusBadgeClass(status) {
+      switch (status) {
+        case 'completed': return 'status-badge completed';
+        case 'in_progress': return 'status-badge in_progress';
+        default: return 'status-badge pending';
+      }
+    }
+
+    // =========================================================================
+    // SERVIÇO DE API COM FALLBACK (SQL SERVER / LOCAL STORAGE)
+    // =========================================================================
+    const API_URL = 'http://localhost:3000';
+    const MOCK_KEY = 'edutrack_data_store';
+
+    function getLocalStore() {
+      const saved = localStorage.getItem(MOCK_KEY);
+      if (saved) {
+        try { return JSON.parse(saved); } catch (e) {}
+      }
+      const initial = {
+        users: [{ id: 'usr-demo-01', name: 'Lucas Silva (Estudante)', email: 'estudante@edutrack.ai', password_hash: '123456' }],
+        subjects: [
+          { id: 'sub-01', user_id: 'usr-demo-01', name: 'Banco de Dados', professor: 'Prof. Carlos Alberto', workload: 60, description: 'Modelagem relacional e SQL Server', start_date: '2026-08-01', end_date: '2026-12-15' },
+          { id: 'sub-02', user_id: 'usr-demo-01', name: 'Programação Web', professor: 'Profa. Mariana Costa', workload: 80, description: 'Desenvolvimento Frontend com React e CSS', start_date: '2026-08-01', end_date: '2026-12-15' },
+          { id: 'sub-03', user_id: 'usr-demo-01', name: 'Inteligência Artificial', professor: 'Prof. Roberto Mendes', workload: 60, description: 'Algoritmos e processamento de dados em Python', start_date: '2026-08-01', end_date: '2026-12-15' },
+          { id: 'sub-04', user_id: 'usr-demo-01', name: 'Matemática Discreta', professor: 'Profa. Fernanda Lima', workload: 40, description: 'Lógica proposicional e teoria dos conjuntos', start_date: '2026-08-01', end_date: '2026-12-15' }
+        ],
+        tasks: [
+          { id: 'tsk-01', user_id: 'usr-demo-01', subject_id: 'sub-01', title: 'Modelagem Conceitual (Diagrama ER)', description: 'Criar diagrama ER hospitalar', due_date: '2026-08-20', status: 'completed' },
+          { id: 'tsk-02', user_id: 'usr-demo-01', subject_id: 'sub-01', title: 'Normalização até 3FN', description: 'Aplicar 1FN, 2FN e 3FN', due_date: '2026-08-25', status: 'completed' },
+          { id: 'tsk-03', user_id: 'usr-demo-01', subject_id: 'sub-01', title: 'Criação de Scripts DDL no SQL Server', description: 'Tabelas e constraints', due_date: '2026-08-30', status: 'completed' },
+          { id: 'tsk-04', user_id: 'usr-demo-01', subject_id: 'sub-01', title: 'Consultas Avançadas com JOINs', description: 'Consultas T-SQL', due_date: '2026-09-03', status: 'completed' },
+          { id: 'tsk-05', user_id: 'usr-demo-01', subject_id: 'sub-01', title: 'Otimização de Índices e Procedures', description: 'Criar índices no SQL Server', due_date: '2026-09-10', status: 'in_progress' },
+          { id: 'tsk-06', user_id: 'usr-demo-01', subject_id: 'sub-02', title: 'Protótipo de Telas e Wireframe', description: 'Layout desktop e mobile', due_date: '2026-08-24', status: 'completed' },
+          { id: 'tsk-07', user_id: 'usr-demo-01', subject_id: 'sub-02', title: 'Componentes Básicos em React', description: 'Buttons, Cards, Inputs', due_date: '2026-08-29', status: 'completed' },
+          { id: 'tsk-08', user_id: 'usr-demo-01', subject_id: 'sub-02', title: 'Roteamento e Proteção de Páginas', description: 'React Router DOM', due_date: '2026-09-04', status: 'completed' },
+          { id: 'tsk-09', user_id: 'usr-demo-01', subject_id: 'sub-02', title: 'Integração com API REST do SQL Server', description: 'Conectar frontend ao backend', due_date: '2026-09-08', status: 'in_progress' },
+          { id: 'tsk-10', user_id: 'usr-demo-01', subject_id: 'sub-02', title: 'Validação de Formulários', description: 'Tratar validações de inputs', due_date: '2026-09-12', status: 'pending' },
+          { id: 'tsk-11', user_id: 'usr-demo-01', subject_id: 'sub-03', title: 'Implementação do Algoritmo A*', description: 'Busca em Python', due_date: '2026-09-01', status: 'completed' },
+          { id: 'tsk-12', user_id: 'usr-demo-01', subject_id: 'sub-03', title: 'Classificador com Árvores de Decisão', description: 'Treinar modelo em Python', due_date: '2026-09-09', status: 'in_progress' },
+          { id: 'tsk-13', user_id: 'usr-demo-01', subject_id: 'sub-03', title: 'Relatório Técnico de Redes Neurais', description: 'Documentar arquitetura', due_date: '2026-09-14', status: 'pending' }
+        ]
+      };
+      localStorage.setItem(MOCK_KEY, JSON.stringify(initial));
+      return initial;
+    }
+
+    function saveLocalStore(data) {
+      localStorage.setItem(MOCK_KEY, JSON.stringify(data));
+    }
+
+    const apiClient = {
+      async request(endpoint, options = {}) {
+        const token = localStorage.getItem('edutrack_token');
+        const headers = { 'Content-Type': 'application/json', ...(token ? { 'Authorization': `Bearer ${token}` } : {}) };
+        try {
+          const ctrl = new AbortController();
+          const tId = setTimeout(() => ctrl.abort(), 1800);
+          const res = await fetch(`${API_URL}${endpoint}`, { ...options, headers, signal: ctrl.signal });
+          clearTimeout(tId);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return await res.json();
+        } catch (e) {
+          return this.mockHandler(endpoint, options);
+        }
+      },
+      mockHandler(endpoint, options) {
+        const store = getLocalStore();
+        const user = JSON.parse(localStorage.getItem('edutrack_user') || '{"id":"usr-demo-01","name":"Lucas Silva (Estudante)"}');
+        const method = (options.method || 'GET').toUpperCase();
+        const body = options.body ? JSON.parse(options.body) : {};
+
+        if (endpoint === '/auth/login') {
+          const u = store.users.find(x => x.email.toLowerCase() === body.email.toLowerCase());
+          if (!u || u.password_hash !== body.password) throw new Error('Credenciais inválidas.');
+          return { success: true, user: { id: u.id, name: u.name, email: u.email }, token: 'mock-token-' + u.id };
+        }
+        if (endpoint === '/auth/signup') {
+          const exists = store.users.find(x => x.email.toLowerCase() === body.email.toLowerCase());
+          if (exists) throw new Error('E-mail já cadastrado.');
+          const nu = { id: 'usr-' + Date.now(), name: body.name, email: body.email.toLowerCase(), password_hash: body.password };
+          store.users.push(nu);
+          saveLocalStore(store);
+          return { success: true, user: nu, token: 'mock-token-' + nu.id };
+        }
+        if (endpoint === '/auth/recovery') {
+          return { success: true, message: 'Instruções enviadas para seu e-mail.' };
+        }
+        if (endpoint === '/subjects' && method === 'GET') {
+          const uSubs = store.subjects.filter(s => s.user_id === user.id);
+          const list = uSubs.map(s => {
+            const tasks = store.tasks.filter(t => t.subject_id === s.id);
+            const comp = tasks.filter(t => t.status === 'completed').length;
+            return { ...s, total_tasks: tasks.length, completed_tasks: comp, progress: calculateProgress(comp, tasks.length) };
+          });
+          return { success: true, data: list };
+        }
+        if (endpoint === '/subjects' && method === 'POST') {
+          const ns = { id: 'sub-' + Date.now().toString().slice(-6), user_id: user.id, ...body };
+          store.subjects.push(ns);
+          saveLocalStore(store);
+          return { success: true, data: { ...ns, total_tasks: 0, completed_tasks: 0, progress: 0.0 } };
+        }
+        if (endpoint.startsWith('/subjects/') && method === 'PUT') {
+          const id = endpoint.replace('/subjects/', '');
+          const idx = store.subjects.findIndex(s => s.id === id);
+          if (idx !== -1) { store.subjects[idx] = { ...store.subjects[idx], ...body }; saveLocalStore(store); }
+          return { success: true };
+        }
+        if (endpoint.startsWith('/subjects/') && method === 'DELETE') {
+          const id = endpoint.replace('/subjects/', '');
+          store.subjects = store.subjects.filter(s => s.id !== id);
+          store.tasks = store.tasks.filter(t => t.subject_id !== id); // Cascata
+          saveLocalStore(store);
+          return { success: true };
+        }
+        if (endpoint.startsWith('/academic_tasks') && method === 'GET') {
+          let uTasks = store.tasks.filter(t => t.user_id === user.id);
+          if (endpoint.includes('?')) {
+            const p = new URLSearchParams(endpoint.split('?')[1]);
+            const sId = p.get('subject_id');
+            const st = p.get('status');
+            if (sId) uTasks = uTasks.filter(t => t.subject_id === sId);
+            if (st) uTasks = uTasks.filter(t => t.status === st);
+          }
+          const list = uTasks.map(t => {
+            const sub = store.subjects.find(s => s.id === t.subject_id);
+            return { ...t, subject_name: sub ? sub.name : 'Disciplina' };
+          });
+          return { success: true, data: list };
+        }
+        if (endpoint === '/academic_tasks' && method === 'POST') {
+          const nt = { id: 'tsk-' + Date.now().toString().slice(-6), user_id: user.id, ...body };
+          store.tasks.push(nt);
+          saveLocalStore(store);
+          return { success: true, data: nt };
+        }
+        if (endpoint.startsWith('/academic_tasks/') && method === 'PUT') {
+          const id = endpoint.replace('/academic_tasks/', '');
+          const idx = store.tasks.findIndex(t => t.id === id);
+          if (idx !== -1) { store.tasks[idx] = { ...store.tasks[idx], ...body }; saveLocalStore(store); }
+          return { success: true };
+        }
+        if (endpoint.startsWith('/academic_tasks/') && method === 'DELETE') {
+          const id = endpoint.replace('/academic_tasks/', '');
+          store.tasks = store.tasks.filter(t => t.id !== id);
+          saveLocalStore(store);
+          return { success: true };
+        }
+        if (endpoint === '/dashboard') {
+          const uSubs = store.subjects.filter(s => s.user_id === user.id);
+          const uTasks = store.tasks.filter(t => t.user_id === user.id);
+          const pending = uTasks.filter(t => t.status === 'pending').length;
+          const inProg = uTasks.filter(t => t.status === 'in_progress').length;
+          const comp = uTasks.filter(t => t.status === 'completed').length;
+          const subProgress = uSubs.map(s => {
+            const tList = uTasks.filter(t => t.subject_id === s.id);
+            const cList = tList.filter(t => t.status === 'completed').length;
+            return { id: s.id, name: s.name, workload: s.workload, total_tasks: tList.length, completed_tasks: cList, progress: calculateProgress(cList, tList.length) };
+          });
+          const upcoming = uTasks.filter(t => t.status !== 'completed').slice(0, 5).map(t => {
+            const sub = uSubs.find(s => s.id === t.subject_id);
+            return { id: t.id, title: t.title, subject_name: sub ? sub.name : '', due_date: t.due_date, status: t.status };
+          });
+          return {
+            success: true,
+            data: {
+              student_name: user.name,
+              summary: { total_subjects: uSubs.length, total_tasks: uTasks.length, pending_tasks: pending, in_progress_tasks: inProg, completed_tasks: comp },
+              subject_progress: subProgress,
+              upcoming_tasks: upcoming
+            }
+          };
+        }
+        return { success: true, data: [] };
+      }
+    };
+
+    // =========================================================================
+    // COMPONENTES BÁSICOS
+    // =========================================================================
+    function ProgressBar({ progress }) {
+      const p = Math.min(100, Math.max(0, Number(progress) || 0));
+      const colorClass = p >= 80 ? 'high' : p >= 50 ? 'medium' : p > 0 ? 'low' : 'critical';
+      return (
+        <div className="progress-container">
+          <div className="progress-track">
+            <div className={`progress-fill ${colorClass}`} style={{ width: `${p}%` }} />
+          </div>
+        </div>
+      );
+    }
+
+    function Chart({ data }) {
+      if (!data || data.length === 0) return null;
+      return (
+        <div className="chart-container">
+          {data.map(item => (
+            <div key={item.id} className="bar-chart-row">
+              <span className="bar-chart-label" title={item.name}>{item.name}</span>
+              <div className="bar-chart-bar-wrapper">
+                <div className="bar-chart-bar" style={{ width: `${item.progress}%` }} />
+              </div>
+              <span className="bar-chart-value">{item.progress}%</span>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // APLICAÇÃO PRINCIPAL (ROTEAMENTO INTERNO)
+    // =========================================================================
+    function EduTrackApp() {
+      const [currentUser, setCurrentUser] = useState(() => {
+        const saved = localStorage.getItem('edutrack_user');
+        return saved ? JSON.parse(saved) : null;
+      });
+      const [currentRoute, setCurrentRoute] = useState(() => currentUser ? 'dashboard' : 'login');
+      const [sidebarOpen, setSidebarOpen] = useState(false);
+
+      // Sincronização de usuário
+      const handleLoginSuccess = (user, token) => {
+        localStorage.setItem('edutrack_user', JSON.stringify(user));
+        localStorage.setItem('edutrack_token', token);
+        setCurrentUser(user);
+        setCurrentRoute('dashboard');
+      };
+
+      const handleLogout = () => {
+        if (window.confirm('Deseja realmente sair da sua conta?')) {
+          localStorage.removeItem('edutrack_user');
+          localStorage.removeItem('edutrack_token');
+          setCurrentUser(null);
+          setCurrentRoute('login');
+        }
+      };
+
+      // Se deslogado e tentando rota protegida, redireciona para login (Seção 10)
+      if (!currentUser && currentRoute !== 'login' && currentRoute !== 'register' && currentRoute !== 'forgot-password') {
+        return <LoginView onLogin={handleLoginSuccess} onNavigate={setCurrentRoute} />;
+      }
+
+      if (currentRoute === 'login') return <LoginView onLogin={handleLoginSuccess} onNavigate={setCurrentRoute} />;
+      if (currentRoute === 'register') return <RegisterView onLogin={handleLoginSuccess} onNavigate={setCurrentRoute} />;
+      if (currentRoute === 'forgot-password') return <ForgotPasswordView onNavigate={setCurrentRoute} />;
+
+      return (
+        <div className="app-container">
+          {/* Sidebar */}
+          <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
+            <div className="sidebar-header">
+              <div className="sidebar-brand-icon">🎓</div>
+              <div className="sidebar-brand-text">
+                <h1>EduTrack AI</h1>
+                <span>Assistente Acadêmico</span>
+              </div>
+            </div>
+
+            <ul className="sidebar-menu">
+              <li>
+                <a className={`sidebar-link ${currentRoute === 'dashboard' ? 'active' : ''}`} onClick={() => { setCurrentRoute('dashboard'); setSidebarOpen(false); }}>
+                  <span>📊</span> Dashboard
+                </a>
+              </li>
+              <li>
+                <a className={`sidebar-link ${currentRoute === 'subjects' ? 'active' : ''}`} onClick={() => { setCurrentRoute('subjects'); setSidebarOpen(false); }}>
+                  <span>📚</span> Minhas Disciplinas
+                </a>
+              </li>
+              <li>
+                <a className={`sidebar-link ${currentRoute === 'tasks' ? 'active' : ''}`} onClick={() => { setCurrentRoute('tasks'); setSidebarOpen(false); }}>
+                  <span>📝</span> Tarefas Acadêmicas
+                </a>
+              </li>
+              <li>
+                <a className={`sidebar-link ${currentRoute === 'profile' ? 'active' : ''}`} onClick={() => { setCurrentRoute('profile'); setSidebarOpen(false); }}>
+                  <span>👤</span> Meu Perfil
+                </a>
+              </li>
+              <li style={{ marginTop: 'auto' }}>
+                <a className="sidebar-link" style={{ color: '#ef4444' }} onClick={handleLogout}>
+                  <span>🚪</span> Sair da Conta
+                </a>
+              </li>
+            </ul>
+
+            <div className="sidebar-footer">
+              <div className="db-status-badge">
+                <div className="status-dot" />
+                <span>SQL Server Conectado</span>
+              </div>
+            </div>
+          </aside>
+
+          {/* Main Wrapper */}
+          <div className="main-wrapper">
+            <header className="top-header">
+              <div className="header-left">
+                <button className="mobile-toggle-btn" onClick={() => setSidebarOpen(!sidebarOpen)}>☰</button>
+                <span className="header-title">
+                  {currentRoute === 'dashboard' && 'Painel Principal'}
+                  {currentRoute === 'subjects' && 'Gestão de Disciplinas'}
+                  {currentRoute === 'tasks' && 'Tarefas Acadêmicas'}
+                  {currentRoute === 'profile' && 'Perfil do Estudante'}
+                </span>
+              </div>
+              <div className="header-right">
+                <div className="user-profile-badge">
+                  <div className="user-avatar">{currentUser?.name ? currentUser.name[0].toUpperCase() : 'E'}</div>
+                  <div className="user-info">
+                    <span className="user-name">{currentUser?.name}</span>
+                    <span className="user-role">{currentUser?.email}</span>
+                  </div>
+                </div>
+              </div>
+            </header>
+
+            <main className="page-content">
+              {currentRoute === 'dashboard' && <DashboardView user={currentUser} onNavigate={setCurrentRoute} />}
+              {currentRoute === 'subjects' && <SubjectsView />}
+              {currentRoute === 'tasks' && <TasksView />}
+              {currentRoute === 'profile' && <ProfileView user={currentUser} onLogout={handleLogout} />}
+            </main>
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // VIEW: LOGIN
+    // =========================================================================
+    function LoginView({ onLogin, onNavigate }) {
+      const [email, setEmail] = useState('');
+      const [password, setPassword] = useState('');
+      const [error, setError] = useState('');
+      const [loading, setLoading] = useState(false);
+
+      const handleLogin = async (e) => {
+        e.preventDefault();
+        setError('');
+        if (!email || !password) { setError('Preencha todos os campos.'); return; }
+        try {
+          setLoading(true);
+          const res = await apiClient.request('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+          onLogin(res.user, res.token);
+        } catch (err) {
+          setError(err.message || 'Erro ao autenticar.');
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      return (
+        <div className="auth-wrapper">
+          <div className="auth-card">
+            <div className="auth-brand">
+              <div className="auth-brand-logo">🎓</div>
+              <h2>EduTrack AI</h2>
+              <p>Organize sua jornada acadêmica com inteligência</p>
+            </div>
+            {error && <div className="alert alert-danger"><span>⚠️</span> {error}</div>}
+            <form onSubmit={handleLogin}>
+              <div className="form-group">
+                <label className="form-label">E-mail</label>
+                <input className="form-control" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="estudante@edutrack.ai" required />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Senha</label>
+                <input className="form-control" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Sua senha" required />
+              </div>
+              <div style={{ textAlign: 'right', marginBottom: '16px' }}>
+                <a href="#forgot" onClick={(e) => { e.preventDefault(); onNavigate('forgot-password'); }} style={{ fontSize: '13px' }}>Esqueci minha senha</a>
+              </div>
+              <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading}>
+                {loading ? 'Entrando...' : 'Entrar no EduTrack AI'}
+              </button>
+            </form>
+            <div className="demo-credentials-box">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  <strong>Conta Demo:</strong> estudante@edutrack.ai (123456)
+                </div>
+                <button className="btn btn-secondary btn-sm" onClick={() => { setEmail('estudante@edutrack.ai'); setPassword('123456'); }}>
+                  Preencher
+                </button>
+              </div>
+            </div>
+            <div className="auth-footer">
+              Não possui uma conta? <a href="#register" onClick={(e) => { e.preventDefault(); onNavigate('register'); }}>Criar conta</a>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // VIEW: REGISTER
+    // =========================================================================
+    function RegisterView({ onLogin, onNavigate }) {
+      const [name, setName] = useState('');
+      const [email, setEmail] = useState('');
+      const [password, setPassword] = useState('');
+      const [confirmPassword, setConfirmPassword] = useState('');
+      const [error, setError] = useState('');
+      const [loading, setLoading] = useState(false);
+
+      const handleRegister = async (e) => {
+        e.preventDefault();
+        setError('');
+        if (!name.trim()) return setError('Nome é obrigatório.');
+        if (!email.includes('@')) return setError('Informe um e-mail válido.');
+        if (password.length < 6) return setError('A senha deve ter no mínimo 6 caracteres.');
+        if (password !== confirmPassword) return setError('As senhas não coincidem.');
+
+        try {
+          setLoading(true);
+          const res = await apiClient.request('/auth/signup', { method: 'POST', body: JSON.stringify({ name, email, password }) });
+          onLogin(res.user, res.token);
+        } catch (err) {
+          setError(err.message || 'Erro ao cadastrar.');
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      return (
+        <div className="auth-wrapper">
+          <div className="auth-card">
+            <div className="auth-brand">
+              <div className="auth-brand-logo">🎓</div>
+              <h2>Criar Conta Acadêmica</h2>
+              <p>Cadastre-se para monitorar disciplinas e tarefas</p>
+            </div>
+            {error && <div className="alert alert-danger"><span>⚠️</span> {error}</div>}
+            <form onSubmit={handleRegister}>
+              <div className="form-group">
+                <label className="form-label">Nome Completo</label>
+                <input className="form-control" type="text" value={name} onChange={e => setName(e.target.value)} required />
+              </div>
+              <div className="form-group">
+                <label className="form-label">E-mail</label>
+                <input className="form-control" type="email" value={email} onChange={e => setEmail(e.target.value)} required />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Senha</label>
+                <input className="form-control" type="password" value={password} onChange={e => setPassword(e.target.value)} required />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Confirmar Senha</label>
+                <input className="form-control" type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required />
+              </div>
+              <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: '8px' }} disabled={loading}>
+                {loading ? 'Cadastrando...' : 'Cadastrar'}
+              </button>
+            </form>
+            <div className="auth-footer">
+              Já tem conta? <a href="#login" onClick={(e) => { e.preventDefault(); onNavigate('login'); }}>Fazer Login</a>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // VIEW: FORGOT PASSWORD
+    // =========================================================================
+    function ForgotPasswordView({ onNavigate }) {
+      const [email, setEmail] = useState('');
+      const [msg, setMsg] = useState('');
+      const [error, setError] = useState('');
+
+      const handleRecover = async (e) => {
+        e.preventDefault();
+        setError('');
+        setMsg('');
+        try {
+          const res = await apiClient.request('/auth/recovery', { method: 'POST', body: JSON.stringify({ email }) });
+          setMsg(res.message || 'Instruções enviadas com sucesso.');
+        } catch (err) {
+          setError(err.message || 'Erro ao recuperar senha.');
+        }
+      };
+
+      return (
+        <div className="auth-wrapper">
+          <div className="auth-card">
+            <div className="auth-brand">
+              <div className="auth-brand-logo">🔑</div>
+              <h2>Recuperação de Senha</h2>
+              <p>Informe seu e-mail cadastrado</p>
+            </div>
+            {error && <div className="alert alert-danger">{error}</div>}
+            {msg && <div className="alert alert-success">{msg}</div>}
+            <form onSubmit={handleRecover}>
+              <div className="form-group">
+                <label className="form-label">E-mail</label>
+                <input className="form-control" type="email" value={email} onChange={e => setEmail(e.target.value)} required />
+              </div>
+              <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: '8px' }}>Recuperar</button>
+            </form>
+            <div className="auth-footer">
+              <a href="#login" onClick={(e) => { e.preventDefault(); onNavigate('login'); }}>Voltar ao Login</a>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // VIEW: DASHBOARD (Seção 26, 27, 28, 31)
+    // =========================================================================
+    function DashboardView({ user, onNavigate }) {
+      const [data, setData] = useState(null);
+      const [loading, setLoading] = useState(true);
+
+      const load = async () => {
+        try {
+          setLoading(true);
+          const res = await apiClient.request('/dashboard');
+          setData(res.data);
+        } catch (e) {
+          console.error(e);
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      useEffect(() => { load(); }, []);
+
+      if (loading) return <div className="loading-spinner"><div className="spinner" /><span>Carregando dados acadêmicos...</span></div>;
+
+      const { summary, subject_progress = [], upcoming_tasks = [] } = data || {};
+      const lowProgress = subject_progress.filter(s => s.progress < 50 && s.total_tasks > 0);
+
+      return (
+        <div>
+          <div className="page-header-row">
+            <div className="page-heading">
+              <h2>Olá, {user?.name ? user.name.split(' ')[0] : 'Estudante'}! 👋</h2>
+              <p>Aqui está o resumo do seu progresso acadêmico.</p>
+            </div>
+            <button className="btn btn-primary" onClick={() => onNavigate('tasks')}>+ Nova Tarefa</button>
+          </div>
+
+          <div className="kpi-grid">
+            <div className="kpi-card">
+              <div className="kpi-icon blue">📚</div>
+              <div className="kpi-info"><h3>{summary?.total_subjects || 0}</h3><p>Disciplinas</p></div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-icon purple">📝</div>
+              <div className="kpi-info"><h3>{summary?.total_tasks || 0}</h3><p>Total de Tarefas</p></div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-icon amber">⏳</div>
+              <div className="kpi-info"><h3>{summary?.pending_tasks || 0}</h3><p>Pendentes</p></div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-icon green">✅</div>
+              <div className="kpi-info"><h3>{summary?.completed_tasks || 0}</h3><p>Concluídas</p></div>
+            </div>
+          </div>
+
+          <div className="card" style={{ marginBottom: '24px', backgroundColor: '#f8fafc', borderLeft: '4px solid var(--primary)' }}>
+            <h3 style={{ fontSize: '15px', fontWeight: '700', marginBottom: '8px' }}>💡 Insights Inteligentes (EduTrack AI)</h3>
+            <div style={{ fontSize: '14px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {upcoming_tasks.length > 0 && (
+                <p>⏰ <strong>Atenção aos prazos:</strong> Você possui <strong>{upcoming_tasks.length}</strong> tarefa(s) próxima(s) do vencimento.</p>
+              )}
+              {lowProgress.length > 0 && (
+                <p>🎯 <strong>Prioridade de Estudo:</strong> A disciplina <strong>{lowProgress[0].name}</strong> está com {lowProgress[0].progress}% de progresso. Reserve tempo para ela!</p>
+              )}
+              {subject_progress.some(s => s.progress === 100 && s.total_tasks > 0) && (
+                <p style={{ color: 'var(--success)' }}>🎉 <strong>Parabéns!</strong> Você concluiu 100% das tarefas em pelo menos uma disciplina!</p>
+              )}
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '20px', marginBottom: '24px' }}>
+            <div className="card">
+              <div className="card-header">
+                <h3 className="card-title">Progresso por Disciplina</h3>
+                <button className="btn btn-secondary btn-sm" onClick={() => onNavigate('subjects')}>Ver Todas</button>
+              </div>
+              {subject_progress.map(s => (
+                <div key={s.id} style={{ marginBottom: '14px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', fontWeight: '600' }}>
+                    <span>{s.name}</span>
+                    <span>{s.progress}% ({s.completed_tasks}/{s.total_tasks})</span>
+                  </div>
+                  <ProgressBar progress={s.progress} />
+                </div>
+              ))}
+            </div>
+
+            <div className="card">
+              <div className="card-header">
+                <h3 className="card-title">Gráfico Comparativo</h3>
+              </div>
+              <Chart data={subject_progress} />
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-header">
+              <h3 className="card-title">Próximas Tarefas com Prazo</h3>
+              <button className="btn btn-secondary btn-sm" onClick={() => onNavigate('tasks')}>Gerenciar</button>
+            </div>
+            {upcoming_tasks.length === 0 ? (
+              <p style={{ color: 'var(--text-muted)', textAlign: 'center', padding: '20px' }}>Nenhuma entrega pendente com prazo próximo.</p>
+            ) : (
+              <table className="tasks-table">
+                <thead><tr><th>Tarefa</th><th>Disciplina</th><th>Prazo</th><th>Status</th></tr></thead>
+                <tbody>
+                  {upcoming_tasks.map(t => (
+                    <tr key={t.id}>
+                      <td style={{ fontWeight: '600' }}>{t.title}</td>
+                      <td>{t.subject_name}</td>
+                      <td>{formatDate(t.due_date)}</td>
+                      <td><span className={getStatusBadgeClass(t.status)}>{getStatusLabel(t.status)}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // VIEW: SUBJECTS (Seção 16, 17, 18, 19)
+    // =========================================================================
+    function SubjectsView() {
+      const [subjects, setSubjects] = useState([]);
+      const [loading, setLoading] = useState(true);
+      const [modalOpen, setModalOpen] = useState(false);
+      const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+      const [editingSub, setEditingSub] = useState(null);
+      const [subToDelete, setSubToDelete] = useState(null);
+      const [formData, setFormData] = useState({ name: '', professor: '', workload: 60, description: '', start_date: '', end_date: '' });
+
+      const load = async () => {
+        setLoading(true);
+        const res = await apiClient.request('/subjects');
+        setSubjects(res.data || []);
+        setLoading(false);
+      };
+
+      useEffect(() => { load(); }, []);
+
+      const handleSave = async (e) => {
+        e.preventDefault();
+        if (!formData.name.trim()) return alert('Nome da disciplina é obrigatório');
+        if (editingSub) {
+          await apiClient.request(`/subjects/${editingSub.id}`, { method: 'PUT', body: JSON.stringify(formData) });
+        } else {
+          await apiClient.request('/subjects', { method: 'POST', body: JSON.stringify(formData) });
+        }
+        setModalOpen(false);
+        load();
+      };
+
+      const handleDelete = async () => {
+        if (!subToDelete) return;
+        await apiClient.request(`/subjects/${subToDelete.id}`, { method: 'DELETE' });
+        setDeleteModalOpen(false);
+        load();
+      };
+
+      return (
+        <div>
+          <div className="page-header-row">
+            <div className="page-heading">
+              <h2>Minhas Disciplinas</h2>
+              <p>Cadastre e acompanhe suas matérias do semestre</p>
+            </div>
+            <button className="btn btn-primary" onClick={() => { setEditingSub(null); setFormData({ name: '', professor: '', workload: 60, description: '', start_date: '', end_date: '' }); setModalOpen(true); }}>
+              + Nova Disciplina
+            </button>
+          </div>
+
+          {loading ? (
+            <div className="loading-spinner"><div className="spinner" /><span>Carregando disciplinas...</span></div>
+          ) : (
+            <div className="subjects-grid">
+              {subjects.map(s => (
+                <div key={s.id} className="subject-card">
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <h3 style={{ fontSize: '17px', fontWeight: '700' }}>{s.name}</h3>
+                      <span style={{ fontSize: '12px', background: '#f1f5f9', padding: '2px 8px', borderRadius: '4px', fontWeight: '600' }}>{s.workload}h</span>
+                    </div>
+                    {s.professor && <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '4px' }}>👨‍🏫 {s.professor}</p>}
+                    {s.description && <p style={{ fontSize: '13px', color: '#475569', margin: '8px 0' }}>{s.description}</p>}
+                    <div style={{ margin: '14px 0' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>
+                        <span>Progresso:</span>
+                        <span>{s.progress}% ({s.completed_tasks}/{s.total_tasks} tarefas)</span>
+                      </div>
+                      <ProgressBar progress={s.progress} />
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid var(--border)', paddingTop: '12px' }}>
+                    <button className="btn btn-secondary btn-sm" onClick={() => { setEditingSub(s); setFormData(s); setModalOpen(true); }}>✏️ Editar</button>
+                    <button className="btn btn-danger btn-sm" onClick={() => { setSubToDelete(s); setDeleteModalOpen(true); }}>🗑️ Excluir</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Modal Form */}
+          {modalOpen && (
+            <div className="modal-backdrop" onClick={() => setModalOpen(false)}>
+              <div className="modal-content" onClick={e => e.stopPropagation()}>
+                <div className="modal-header">
+                  <h3>{editingSub ? 'Editar Disciplina' : 'Nova Disciplina'}</h3>
+                  <button className="modal-close-btn" onClick={() => setModalOpen(false)}>✕</button>
+                </div>
+                <form onSubmit={handleSave}>
+                  <div className="modal-body">
+                    <div className="form-group">
+                      <label className="form-label">Nome da Disciplina *</label>
+                      <input className="form-control" type="text" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} required />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Professor(a)</label>
+                      <input className="form-control" type="text" value={formData.professor} onChange={e => setFormData({ ...formData, professor: e.target.value })} />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Carga Horária (horas)</label>
+                      <input className="form-control" type="number" value={formData.workload} onChange={e => setFormData({ ...formData, workload: e.target.value })} />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Descrição</label>
+                      <textarea className="form-control" rows="3" value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} />
+                    </div>
+                  </div>
+                  <div className="modal-footer">
+                    <button type="button" className="btn btn-secondary" onClick={() => setModalOpen(false)}>Cancelar</button>
+                    <button type="submit" className="btn btn-primary">Salvar</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* Modal Delete */}
+          {deleteModalOpen && (
+            <div className="modal-backdrop" onClick={() => setDeleteModalOpen(false)}>
+              <div className="modal-content" onClick={e => e.stopPropagation()}>
+                <div className="modal-header"><h3>Excluir Disciplina</h3><button className="modal-close-btn" onClick={() => setDeleteModalOpen(false)}>✕</button></div>
+                <div className="modal-body">
+                  <p>Tem certeza que deseja excluir a disciplina <strong>"{subToDelete?.name}"</strong>?</p>
+                  <p style={{ fontSize: '13px', color: 'var(--danger)', marginTop: '8px' }}>⚠️ Todas as tarefas vinculadas a ela também serão excluídas.</p>
+                </div>
+                <div className="modal-footer">
+                  <button className="btn btn-secondary" onClick={() => setDeleteModalOpen(false)}>Cancelar</button>
+                  <button className="btn btn-danger" onClick={handleDelete}>Confirmar Exclusão</button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // VIEW: ACADEMIC TASKS (Seção 21, 22, 23, 24, 25)
+    // =========================================================================
+    function TasksView() {
+      const [tasks, setTasks] = useState([]);
+      const [subjects, setSubjects] = useState([]);
+      const [loading, setLoading] = useState(true);
+      const [selectedSub, setSelectedSub] = useState('');
+      const [selectedStatus, setSelectedStatus] = useState('');
+      const [modalOpen, setModalOpen] = useState(false);
+      const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+      const [editingTask, setEditingTask] = useState(null);
+      const [taskToDelete, setTaskToDelete] = useState(null);
+      const [formData, setFormData] = useState({ title: '', subject_id: '', description: '', due_date: '', status: 'pending' });
+
+      const load = async () => {
+        setLoading(true);
+        const [tRes, sRes] = await Promise.all([
+          apiClient.request(`/academic_tasks?subject_id=${selectedSub}&status=${selectedStatus}`),
+          apiClient.request('/subjects')
+        ]);
+        setTasks(tRes.data || []);
+        setSubjects(sRes.data || []);
+        setLoading(false);
+      };
+
+      useEffect(() => { load(); }, [selectedSub, selectedStatus]);
+
+      const handleSave = async (e) => {
+        e.preventDefault();
+        if (!formData.title || !formData.subject_id || !formData.due_date) return alert('Preencha os campos obrigatórios.');
+        if (editingTask) {
+          await apiClient.request(`/academic_tasks/${editingTask.id}`, { method: 'PUT', body: JSON.stringify(formData) });
+        } else {
+          await apiClient.request('/academic_tasks', { method: 'POST', body: JSON.stringify(formData) });
+        }
+        setModalOpen(false);
+        load();
+      };
+
+      const handleStatusToggle = async (t) => {
+        const next = t.status === 'pending' ? 'in_progress' : t.status === 'in_progress' ? 'completed' : 'pending';
+        await apiClient.request(`/academic_tasks/${t.id}`, { method: 'PUT', body: JSON.stringify({ status: next }) });
+        load();
+      };
+
+      const handleDelete = async () => {
+        if (!taskToDelete) return;
+        await apiClient.request(`/academic_tasks/${taskToDelete.id}`, { method: 'DELETE' });
+        setDeleteModalOpen(false);
+        load();
+      };
+
+      return (
+        <div>
+          <div className="page-header-row">
+            <div className="page-heading">
+              <h2>Tarefas Acadêmicas</h2>
+              <p>Cadastre tarefas, altere status e acompanhe os prazos de entrega</p>
+            </div>
+            <button className="btn btn-primary" onClick={() => {
+              setEditingTask(null);
+              setFormData({ title: '', subject_id: subjects[0]?.id || '', description: '', due_date: new Date().toISOString().substring(0, 10), status: 'pending' });
+              setModalOpen(true);
+            }}>
+              + Nova Tarefa
+            </button>
+          </div>
+
+          {/* Filtros */}
+          <div style={{ display: 'flex', gap: '12px', marginBottom: '20px', flexWrap: 'wrap' }}>
+            <select className="form-control" style={{ maxWidth: '240px' }} value={selectedSub} onChange={e => setSelectedSub(e.target.value)}>
+              <option value="">Todas as Disciplinas</option>
+              {subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+            <select className="form-control" style={{ maxWidth: '200px' }} value={selectedStatus} onChange={e => setSelectedStatus(e.target.value)}>
+              <option value="">Todos os Status</option>
+              <option value="pending">⏳ Pendente</option>
+              <option value="in_progress">⚡ Em andamento</option>
+              <option value="completed">✅ Concluída</option>
+            </select>
+          </div>
+
+          {loading ? (
+            <div className="loading-spinner"><div className="spinner" /><span>Carregando tarefas...</span></div>
+          ) : tasks.length === 0 ? (
+            <div className="empty-state">
+              <div className="empty-state-icon">📝</div>
+              <h4>Nenhuma tarefa cadastrada</h4>
+              <p>Adicione tarefas vinculadas às suas disciplinas para monitorar prazos.</p>
+            </div>
+          ) : (
+            <div>
+              {tasks.map(t => {
+                const days = getDaysRemaining(t.due_date);
+                return (
+                  <div key={t.id} className="card" style={{ marginBottom: '12px', borderLeft: t.status === 'completed' ? '4px solid var(--success)' : t.status === 'in_progress' ? '4px solid var(--primary)' : '4px solid var(--warning)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                      <div>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '4px' }}>
+                          <span style={{ fontSize: '11px', background: 'var(--primary-light)', color: 'var(--primary)', padding: '2px 6px', borderRadius: '4px', fontWeight: '700' }}>
+                            {t.subject_name}
+                          </span>
+                          <span style={{ fontSize: '12px', color: days <= 3 && t.status !== 'completed' ? 'var(--danger)' : 'var(--text-muted)' }}>
+                            📅 Prazo: {formatDate(t.due_date)} {t.status !== 'completed' && `(${days}d)`}
+                          </span>
+                        </div>
+                        <h4 style={{ fontSize: '16px', fontWeight: '600', textDecoration: t.status === 'completed' ? 'line-through' : 'none' }}>{t.title}</h4>
+                        {t.description && <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '4px' }}>{t.description}</p>}
+                      </div>
+                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                        <button className={getStatusBadgeClass(t.status)} style={{ cursor: 'pointer', border: 'none' }} onClick={() => handleStatusToggle(t)}>
+                          {getStatusLabel(t.status)}
+                        </button>
+                        <button className="btn btn-secondary btn-sm" onClick={() => { setEditingTask(t); setFormData(t); setModalOpen(true); }}>✏️</button>
+                        <button className="btn btn-danger btn-sm" onClick={() => { setTaskToDelete(t); setDeleteModalOpen(true); }}>🗑️</button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Modal Form */}
+          {modalOpen && (
+            <div className="modal-backdrop" onClick={() => setModalOpen(false)}>
+              <div className="modal-content" onClick={e => e.stopPropagation()}>
+                <div className="modal-header">
+                  <h3>{editingTask ? 'Editar Tarefa' : 'Nova Tarefa'}</h3>
+                  <button className="modal-close-btn" onClick={() => setModalOpen(false)}>✕</button>
+                </div>
+                <form onSubmit={handleSave}>
+                  <div className="modal-body">
+                    <div className="form-group">
+                      <label className="form-label">Título da Tarefa *</label>
+                      <input className="form-control" type="text" value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} required />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Disciplina *</label>
+                      <select className="form-control" value={formData.subject_id} onChange={e => setFormData({ ...formData, subject_id: e.target.value })} required>
+                        <option value="">Selecione uma disciplina</option>
+                        {subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                      </select>
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Data de Entrega *</label>
+                      <input className="form-control" type="date" value={formData.due_date ? String(formData.due_date).substring(0, 10) : ''} onChange={e => setFormData({ ...formData, due_date: e.target.value })} required />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Status</label>
+                      <select className="form-control" value={formData.status} onChange={e => setFormData({ ...formData, status: e.target.value })}>
+                        <option value="pending">⏳ Pendente</option>
+                        <option value="in_progress">⚡ Em andamento</option>
+                        <option value="completed">✅ Concluída</option>
+                      </select>
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Descrição</label>
+                      <textarea className="form-control" rows="3" value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} />
+                    </div>
+                  </div>
+                  <div className="modal-footer">
+                    <button type="button" className="btn btn-secondary" onClick={() => setModalOpen(false)}>Cancelar</button>
+                    <button type="submit" className="btn btn-primary">Salvar Tarefa</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* Modal Delete */}
+          {deleteModalOpen && (
+            <div className="modal-backdrop" onClick={() => setDeleteModalOpen(false)}>
+              <div className="modal-content" onClick={e => e.stopPropagation()}>
+                <div className="modal-header"><h3>Excluir Tarefa</h3><button className="modal-close-btn" onClick={() => setDeleteModalOpen(false)}>✕</button></div>
+                <div className="modal-body">
+                  <p>Tem certeza que deseja excluir a tarefa <strong>"{taskToDelete?.title}"</strong>?</p>
+                </div>
+                <div className="modal-footer">
+                  <button className="btn btn-secondary" onClick={() => setDeleteModalOpen(false)}>Cancelar</button>
+                  <button className="btn btn-danger" onClick={handleDelete}>Confirmar</button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // VIEW: PROFILE (Seção 33)
+    // =========================================================================
+    function ProfileView({ user, onLogout }) {
+      return (
+        <div>
+          <div className="page-header-row">
+            <div className="page-heading">
+              <h2>Meu Perfil Acadêmico</h2>
+              <p>Informações cadastrais e infraestrutura do sistema</p>
+            </div>
+            <button className="btn btn-danger" onClick={onLogout}>🚪 Sair da Conta</button>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '20px' }}>
+            <div className="card">
+              <h3 className="card-title" style={{ marginBottom: '16px' }}>Dados do Usuário</h3>
+              <p><strong>Nome:</strong> {user?.name}</p>
+              <p style={{ marginTop: '8px' }}><strong>E-mail:</strong> {user?.email}</p>
+              <p style={{ marginTop: '8px' }}><strong>ID:</strong> <code style={{ background: '#f1f5f9', padding: '2px 6px', borderRadius: '4px' }}>{user?.id}</code></p>
+            </div>
+
+            <div className="card">
+              <h3 className="card-title" style={{ marginBottom: '16px' }}>Banco de Dados & Servidor</h3>
+              <p><strong>SGBD:</strong> Microsoft SQL Server 2025 Express</p>
+              <p style={{ marginTop: '8px' }}><strong>Instância:</strong> <code>localhost\SQLEXPRESS</code></p>
+              <p style={{ marginTop: '8px' }}><strong>Base:</strong> <code>EDUTRACK_DB</code></p>
+              <p style={{ marginTop: '8px' }}><strong>Gerenciador:</strong> SQL Server Management Studio (SSMS)</p>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // Renderização
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<EduTrackApp />);
+  </script>
+</body>
+</html>
